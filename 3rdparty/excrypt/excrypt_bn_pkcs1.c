@@ -1,9 +1,7 @@
 #include <string.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <stdint.h>
-#include <algorithm>
-#include <cstring>
-#include <memory>
 
 #include "excrypt.h"
 
@@ -14,11 +12,9 @@ uint64_t kPkcs1Format1_0 = 0x052B0E03021A0414;
 uint32_t kPkcs1Format1_1 = 0x1F300706;
 uint16_t kPkcs1Format1_2 = 0x30;
 
-extern "C" {
-
 void ExCryptBnDwLePkcs1Format(const uint8_t* hash, uint32_t format, uint8_t* output_sig, uint32_t output_sig_size)
 {
-  std::memset(output_sig, 0xFF, output_sig_size);
+  memset(output_sig, 0xFF, output_sig_size);
 
   if (output_sig_size - 39 > 473)
     return;
@@ -27,7 +23,8 @@ void ExCryptBnDwLePkcs1Format(const uint8_t* hash, uint32_t format, uint8_t* out
   output_sig[output_sig_size - 2] = 1;
 
   // Copy reversed-hash into signature
-  std::reverse_copy(hash, hash + 0x14, output_sig);
+  for (int i = 0; i < 0x14; i++)
+    output_sig[i] = hash[0x14 - 1 - i];
 
   // Append different bytes depending on format
   switch (format)
@@ -58,10 +55,8 @@ BOOL ExCryptBnDwLePkcs1Verify(const uint8_t* hash, const uint8_t* input_sig, uin
   if (input_sig[0x16] != 0)
     format = (input_sig[0x16] != 0x1A) ? 2 : 1;
 
-  auto test_sig = std::make_unique<uint8_t[]>(input_sig_size);
-  ExCryptBnDwLePkcs1Format(hash, format, test_sig.get(), input_sig_size);
+  uint8_t test_sig[473];
+  ExCryptBnDwLePkcs1Format(hash, format, test_sig, input_sig_size);
 
-  return std::memcmp(test_sig.get(), input_sig, input_sig_size) == 0;
+  return memcmp(test_sig, input_sig, input_sig_size) == 0;
 }
-
-};

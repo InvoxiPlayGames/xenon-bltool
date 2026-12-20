@@ -26,6 +26,15 @@
 #include "xenon-expansion.h"
 #include "utility.h"
 
+// "out" must be 5 bytes not 4
+static void fourcc_to_str(uint32_t fourcc, char *out) {
+    out[0] = (char)((fourcc >> 24) & 0xFF);
+    out[1] = (char)((fourcc >> 16) & 0xFF);
+    out[2] = (char)((fourcc >> 8) & 0xFF);
+    out[3] = (char)(fourcc & 0xFF);
+    out[4] = 0;
+}
+
 static uint32_t str_to_fourcc(const char *str) {
     return (str[0] << 24) | (str[1] << 16) | (str[2] << 8) | str[3];
 }
@@ -241,11 +250,62 @@ int do_expansion_build_command(int argc, char **argv) {
 }
 
 int do_expansion_info_command(int argc, char **argv) {
-    if (argc < 2)
-    {
+    if (argc < 2) {
         printf("usage: expansion info [input_file.bin]\n");
         return -1;
     }
+    // lazy info command... can do better but meh this works
+    size_t exp_size = 0;
+    void *exp_buf = file_to_buf(argv[1], &exp_size);
+    if (exp_buf == NULL) {
+        printf("failed to load file\n");
+        return -1;
+    }
+    if (exp_size < sizeof(xenon_expansion_hdr_t)) {
+        printf("file isn't the right size\n");
+        free(exp_buf);
+        return -1;
+    }
+    xenon_expansion_hdr_t *header = (xenon_expansion_hdr_t *)exp_buf;
+    if (BE(header->magic) == EXPANSION_HXPR) {
+        printf("'HXPR' expansion (>= 13110, generic)\n");
+    } else if (BE(header->magic) == EXPANSION_HXPC) {
+        printf("'HXPC' expansion (>= 13110, CPU-key bound)\n");
+    } else if (BE(header->magic) == EXPANSION_SIGM) {
+        printf("'SIGM' expansion (< 12625, generic)\n");
+    } else if (BE(header->magic) == EXPANSION_SIGC) {
+        printf("'SIGC' expansion (< 12625, CPU-key bound)\n");
+    } else {
+        printf("invalid file format\n");
+        free(exp_buf);
+        return -1;
+    }
+    printf("data hash: ");
+    hexdump(header->hash, sizeof(header->hash));
+    // TODO validate signature here... also validate the hash lol
+    if (header->padding[0] == 0 || header->padding[1] == 0) {
+        printf("expansion is unencrypted\n");
+        char exp_code[5] = {0};
+        fourcc_to_str(BE(header->exp_id),  exp_code);
+        printf("expansion ID: '%s'\n", exp_code);
+        if (header->security_flags != 0)
+            printf("required HV security flags: 0x%08x\n", BE(header->security_flags));
+        if (header->min_version != 0)
+            printf("minimum build: %i\n", BE(header->min_version));
+        if (header->max_version != 0)
+            printf("maximum build: %i\n", BE(header->max_version));
+        if (header->restricted_privileges != 0)
+            printf("required keyvault restricted privileges: 0x%016llx\n", BE64(header->restricted_privileges));
+        if (header->kernel_exp_offset != 0)
+            printf("expansion has a kernel segment (size: 0x%x)\n", BE(header->kernel_exp_size));
+        if (header->hv_exp_offset != 0)
+            printf("expansion has a hypervisor segment (size: 0x%x)\n", BE(header->hv_exp_size));
+    } else {
+        printf("body is encrypted\n");//TODO decrypt
+    }
+
+    free(exp_buf);
+
     return 0;
 }
 
