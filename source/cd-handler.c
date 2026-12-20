@@ -58,7 +58,7 @@ void cd_decrypt(uint8_t *cd_data, uint8_t *cbb_key, uint8_t *cpu_key) {
     EXCRYPT_RC4_STATE rc4 = {0};
     uint32_t size_aligned = BE(hdr->header.size) + 0xF & 0xFFFFFFF0;
 
-    // the key is the key used to decrypt CBB
+    // the key is the key used to decrypt CBB or SC
     ExCryptHmacSha(cbb_key, 0x10, hdr->key, sizeof(hdr->key), NULL, 0, NULL, 0, hdr->key, sizeof(hdr->key));
 
     if (cpu_key != NULL)

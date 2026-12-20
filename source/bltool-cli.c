@@ -38,6 +38,7 @@ static const command_verb verbs[] = {
     { "nand_extract", "Extracts CB, CB_B, CD and CE stages from a NAND image or shadowboot. (UNFINISHED!)", 2, "[path to nand.bin] [cpu key]", do_nand_extract_command },
     { "decrypt", "Decrypts a bootloader stage.", 2, "[path to stage] [output path]", do_decrypt_command },
     { "blupd", "Decrypts a bootloader update blob from $install_extender.xex.", 1, "[path to update blob]", do_blupd_command },
+    { "expansion", "Displays info of, or builds, a Hvx/Ex expansion.", 1, "[info|build] ...", do_expansion_command },
 };
 int total_verbs = sizeof(verbs) / sizeof(verbs[0]);
 
@@ -71,5 +72,5 @@ print_usage:
     // "push along" the argc/argv, so the handlers only get their verb name
     argv++;
     argc--;
-    return chosen_verb->handler(argc - 1, argv);
+    return chosen_verb->handler(argc, argv);
 }

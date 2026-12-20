@@ -48,7 +48,7 @@ typedef struct _loaded_bl_stage {
 } loaded_bl_stage;
 
 int do_nand_extract_command(int argc, char **argv) {
-    if (argc < 1) {
+    if (argc < 2) {
         printf("not enough arguments!\n");
         return -1;
     }

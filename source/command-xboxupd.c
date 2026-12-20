@@ -29,7 +29,7 @@
 #include "utility.h"
 
 int do_xboxupd_command(int argc, char **argv) {
-    if (argc < 3) {
+    if (argc < 4) {
         printf("not enough arguments!\n");
         return -1;
     }

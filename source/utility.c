@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 
@@ -69,4 +70,40 @@ size_t get_file_size(FILE *fp) {
     size_t fs = ftell(fp);
     fseek(fp, 0, SEEK_SET);
     return fs;
+}
+
+// crap "argument handling" thing
+const char *get_parameter_argument(int argc, char **argv, const char *parameter) {
+    for (int i = 0; i < argc; i++) {
+        if (strcasecmp(argv[i], parameter) == 0 && argc >= (i + 2))
+            return argv[i + 1];
+    }
+    return NULL;
+}
+
+void *file_to_buf(const char *filename, size_t *size)
+{
+    FILE *fp = fopen(filename, "rb");
+    if (fp == NULL)
+        return NULL;
+    size_t filesize = get_file_size(fp);
+    if (filesize < 0) {
+        fclose(fp);
+        return NULL;
+    }
+    void *filebuf = malloc(filesize);
+    if (filebuf == NULL) {
+        fclose(fp);
+        return NULL;
+    }
+    size_t r = fread(filebuf, 1, filesize, fp);
+    if (r != filesize) {
+        free(filebuf);
+        fclose(fp);
+        return NULL;
+    }
+    fclose(fp);
+    if (size != NULL)
+        *size = filesize;
+    return filebuf;
 }

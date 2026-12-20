@@ -10,7 +10,8 @@ Licensed to you under the GNU General Public License version 2. See LICENSE for 
 * Extracting and updating the kernel stages. (CE/SE + CG/SG)
 * Decrypting XKE payloads.
 * Decrypting, decompressing and extracting bootloader updates.
-* (INCOMPLETE) Decrypting CB, CB_B and CD from a NAND image.
+* (INCOMPLETE) Decrypting CB, CB_B, CD and CE from a NAND image or shadowboot.
+* (INCOMPLETE) Building HvxExpansion/ExExpansion payloads.
 
 ## Usage
 
@@ -20,19 +21,21 @@ xenon-bltool - https://github.com/InvoxiPlayGames/xenon-bltool
 This program is free software licensed under version 2 of the GNU General
 Public License. It comes with absolutely NO WARRANTY of any kind.
 
-usage: xenon-bltool [verb] [arguments]
+usage: ./xenon-bltool [verb] [arguments]
 
 available verbs:
     decompress - Decompresses a CE/SE (5BL) bootloader.
       ./xenon-bltool decompress [path to CE] [output path]
     xboxupd - Applies an xboxupd.bin (CF+CG) patch to a base kernel or CE.
       ./xenon-bltool xboxupd [path to xboxupd.bin] [path to CE/base] [output_path]
-    nand_extract - Extracts CB, CB_B and CD stages from a NAND image. (UNFINISHED!)
+    nand_extract - Extracts CB, CB_B, CD and CE stages from a NAND image or shadowboot. (UNFINISHED!)
       ./xenon-bltool nand_extract [path to nand.bin] [cpu key]
     decrypt - Decrypts a bootloader stage.
       ./xenon-bltool decrypt [path to stage] [output path]
     blupd - Decrypts a bootloader update blob from $install_extender.xex.
       ./xenon-bltool blupd [path to update blob]
+    expansion - Displays info of, or builds, a Hvx/Ex expansion.
+      ./xenon-bltool expansion [info|build] ...
 ```
 
 ## Compiling
@@ -42,6 +45,7 @@ available verbs:
 **Windows:** Get a job
 
 From a terminal with GNU Make and appropriate toolchains installed, run `make`.
+(`gmake` on FreeBSD.)
 
 ## Credits
 

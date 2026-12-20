@@ -27,7 +27,7 @@
 #include "utility.h"
 
 int do_blupd_command(int argc, char **argv) {
-    if (argc < 1) {
+    if (argc < 2) {
         printf("not enough arguments!\n");
         return -1;
     }

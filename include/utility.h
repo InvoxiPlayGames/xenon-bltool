@@ -26,3 +26,5 @@ void hexdump(uint8_t *data, uint32_t size);
 bool parse_hex_str(char *str, uint8_t *out_buf, size_t buf_size);
 void dump_to_file(char *filename, uint8_t *buf, size_t size);
 size_t get_file_size(FILE *fp);
+const char *get_parameter_argument(int argc, char **argv, const char *parameter);
+void *file_to_buf(const char *filename, size_t *size);
