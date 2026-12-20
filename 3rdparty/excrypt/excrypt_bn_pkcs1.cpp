@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <algorithm>
+#include <cstring>
 #include <memory>
 
 #include "excrypt.h"

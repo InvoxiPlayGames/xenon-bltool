@@ -30,10 +30,23 @@ static uint32_t str_to_fourcc(const char *str) {
     return (str[0] << 24) | (str[1] << 16) | (str[2] << 8) | str[3];
 }
 
+static size_t aes_fwrite(const EXCRYPT_AES_STATE *state, uint8_t *iv, void *buffer, size_t size, size_t count, FILE *file) {
+    if (state == NULL || iv == NULL) {
+        return fwrite(buffer, size, count, file);
+    }
+    void *encbuf = malloc(size * count);
+    if (encbuf == NULL)
+        return -1;
+    ExCryptAesCbc(state, (const uint8_t *)buffer, size * count, encbuf, iv, 1);
+    size_t r = fwrite(encbuf, size, count, file);
+    free(encbuf);
+    return r;
+}
+
 int do_expansion_build_command(int argc, char **argv) {
     if (argc < 4)
     {
-        printf("usage: expansion build HXPR [expansion ID] [output_file.bin] (--hv hvcode.bin) (--text kernelcode.bin) (--data kerneldata.bin)\n");
+        printf("usage: expansion build [HXPR|HXPRE] [expansion ID] [output_file.bin] (--hv hvcode.bin) (--text kernelcode.bin) (--data kerneldata.bin)\n");
         return -1;
     }
     // static arguments
@@ -60,18 +73,25 @@ int do_expansion_build_command(int argc, char **argv) {
         return -1;
     }
 
-    // check the type we're  making
+    // check the type we're making
+    bool sign_sigm = false;
+    bool encrypt_hxpr = false;
     // TODO: implement support for SIGM (fakesigned with factory key for dev/test)
     if (strcasecmp(exp_type_str, "SIGM") == 0) {
-        printf("unsupported expansion type, SIGM is not supported yet\n");
+        sign_sigm = true;
+        printf("unsupported expansion type, signed SIGM is not supported yet\n");
         return -1;
     }
-    else if (strcasecmp(exp_type_str, "HXPR") != 0) {
+    else if (strcasecmp(exp_type_str, "HXPR") == 0) {
+        printf("building unencrypted unsigned 'HXPR' expansion for Freeboot\n");
+    } else if (strcasecmp(exp_type_str, "HXPRE") == 0) {
+        encrypt_hxpr = true;
+        printf("building encrypted unsigned 'HXPR' expansion for RGLoader\n");
+    } else {
         printf("unsupported expansion type, only HXPR is supported\n");
         return -1;
     }
     // TODO: add encryption support for RGLoader or replaced key
-    printf("building unencrypted 'HXPR' expansion for Freeboot\n");
 
     // load the HV segment
     void *hv_seg_buf = NULL;
@@ -82,7 +102,7 @@ int do_expansion_build_command(int argc, char **argv) {
             printf("failed to load HV code from file '%s'\n", hv_file_str);
             return -1;
         }
-        printf("HV code: 0x%x\n", hv_seg_size);
+        printf("HV code: 0x%zx\n", hv_seg_size);
     }
     // load the kernel .text segment
     void *text_seg_buf = NULL;
@@ -95,7 +115,7 @@ int do_expansion_build_command(int argc, char **argv) {
                 free(hv_seg_buf);
             return -1;
         }
-        printf("kernel .text: 0x%x\n", text_seg_size);
+        printf("kernel .text: 0x%zx\n", text_seg_size);
     }
     // load the kernel .data segment
     void *data_seg_buf = NULL;
@@ -110,7 +130,7 @@ int do_expansion_build_command(int argc, char **argv) {
                 free(text_seg_buf);
             return -1;
         }
-        printf("kernel .data: 0x%x\n", data_seg_size);
+        printf("kernel .data: 0x%zx\n", data_seg_size);
     }
 
     // TODO: alignment checks on all the segments loaded
@@ -118,7 +138,7 @@ int do_expansion_build_command(int argc, char **argv) {
 
     // build the file
     xenon_expansion_hdr_t header = {0};
-    header.magic = BE(EXPANSION_HXPR);
+    header.magic = sign_sigm ? BE(EXPANSION_SIGM) : BE(EXPANSION_HXPR);
     header.size = 0; // fill in later
     header.exp_id = BE(fourcc);
     hv_expansion_t hv_hdr = {0};
@@ -128,7 +148,7 @@ int do_expansion_build_command(int argc, char **argv) {
         header.hv_exp_offset = BE(sizeof(xenon_expansion_hdr_t));
         header.hv_exp_size = BE(sizeof(hv_expansion_t) + hv_seg_size);
         // build the HV expansion header
-        hv_hdr.entrypoint = BE(sizeof(hv_expansion_t));
+        hv_hdr.entrypoint = BE(sizeof(hv_expansion_t)); // TODO adjustable entrypoint if possible
         hv_hdr.offset = BE(sizeof(hv_expansion_t));
         hv_hdr.size = BE(hv_seg_size);
     }
@@ -159,12 +179,28 @@ int do_expansion_build_command(int argc, char **argv) {
     }
     ExCryptShaFinal(&shaState, header.hash, sizeof(header.hash));
 
-    // TODO, for SIGM we have to actually sign the header
+    // if we're building a signed SIGM for dev/testkit then sign it
+    if (sign_sigm) {
+        uint8_t signed_hash[0x14];
+        ExCryptSha((const uint8_t *)&header, 0x30, NULL, 0, NULL, 0, signed_hash, sizeof(signed_hash));
+        ExCryptBnDwLePkcs1Format(signed_hash, 1, header.signature, sizeof(header.signature));
+        // TODO rest of owl...
+    }
 
-    // write it to the output file URGENT TODO ERROR CHECKING RAAH BAD BAD BAD
+    // if we're encrypting an unsigned HXPR set up encryption state
+    EXCRYPT_AES_STATE *encState = NULL;
+    uint8_t encIv[0x10] = {0x78, 0x65, 0x6E, 0x6F, 0x6E, 0x2D, 0x62, 0x6C, 0x74, 0x6F, 0x6F, 0x6C, 0x21, 0x20, 0x3A, 0x29}; // TODO random IV
+    EXCRYPT_AES_STATE aesState = {0};
+    if (encrypt_hxpr) {
+        memcpy(header.iv, encIv, sizeof(encIv));
+        ExCryptAesKey(&aesState, key_1bl);
+        encState = &aesState;
+    }
+
+    // write it to the output file
     FILE *fo = fopen(output_file_str, "wb");
     if (fo == NULL) {
-        printf("failed to open output file '%s' for writing\n", fo);
+        printf("failed to open output file '%s' for writing\n", output_file_str);
         if (hv_seg_buf != NULL)
             free(hv_seg_buf);
         if (text_seg_buf != NULL)
@@ -173,20 +209,22 @@ int do_expansion_build_command(int argc, char **argv) {
             free(data_seg_buf);
         return -1;
     }
-    fwrite(&header, sizeof(xenon_expansion_hdr_t), 1, fo);
+    // TODO error checking
+    // write the unencrypted part of the header
+    fwrite(&header, 0x130, 1, fo);
+    // then the encrypted part if we're encrypting (falls back to unencrypted)
+    aes_fwrite(encState, encIv, &header.exp_id, sizeof(xenon_expansion_hdr_t) - 0x130, 1, fo);
     if (has_hv_segment) {
-        fwrite(&hv_hdr, sizeof(hv_expansion_t), 1, fo);
-        fwrite(hv_seg_buf, hv_seg_size, 1, fo);
+        aes_fwrite(encState, encIv, &hv_hdr, sizeof(hv_expansion_t), 1, fo);
+        aes_fwrite(encState, encIv, hv_seg_buf, hv_seg_size, 1, fo);
     }
     if (has_kernel_segment) {
-        fwrite(&kernel_hdr, sizeof(kernel_expansion_t), 1, fo);
+        aes_fwrite(encState, encIv, &kernel_hdr, sizeof(kernel_expansion_t), 1, fo);
         if (text_seg_buf != NULL)
-            fwrite(text_seg_buf, text_seg_size, 1, fo);
+            aes_fwrite(encState, encIv, text_seg_buf, text_seg_size, 1, fo);
         if (data_seg_buf != NULL)
-            fwrite(data_seg_buf, data_seg_size, 1, fo);
+            aes_fwrite(encState, encIv, data_seg_buf, data_seg_size, 1, fo);
     }
-
-    // TODO, encrypt the data after write for RGLoader (ugly but... lol)
 
     printf("successfully written to '%s'\n", output_file_str);
 

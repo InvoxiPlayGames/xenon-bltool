@@ -70,7 +70,7 @@ int do_blupd_command(int argc, char **argv) {
     bootloader_update_inner *blupd_info = (bootloader_update_inner *)(updhdr + 1);
     uint8_t rotsum[0x14];
     ExCryptRotSumSha((uint8_t *)updhdr, 0x20, (uint8_t *)blupd_info, sizeof(bootloader_update_inner), rotsum, 0x14);
-    if (!ExCryptBnQwBeSigVerify(&updhdr->signature, rotsum, "XBOX_BLUPD", (EXCRYPT_RSA *)rsa_1bl))
+    if (!ExCryptBnQwBeSigVerify(&updhdr->signature, rotsum, (const uint8_t *)"XBOX_BLUPD", (EXCRYPT_RSA *)rsa_1bl))
     {
         printf("signature invalid!\n");
         free(blupd_buf);
